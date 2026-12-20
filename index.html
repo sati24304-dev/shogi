@@ -1,0 +1,938 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="pillowfort:mobile-ready">
+  <title>匠の将棋対局</title>
+  <style>
+    :root {
+      --wood-dark: #23150b;
+      --wood-mid: #3a2313;
+      --wood-border: #8c6232;
+      --gold: #d9a959;
+      --gold-bright: #f4d28b;
+      --washi: #f7eedc;
+      --washi-muted: #d9c8ab;
+      --vermilion: #b92b27;
+      --indigo: #1a66d1;
+      --font-jp: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "IPAPGothic", "WenQuanYi Zen Hei", serif;
+      --font-ui: "Hiragino Kaku Gothic ProN", "Yu Gothic", "IPAPGothic", "WenQuanYi Zen Hei", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #1a120b;
+      font-family: var(--font-jp);
+      color: var(--washi);
+    }
+
+    #game-canvas {
+      display: block;
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      touch-action: none;
+    }
+
+    /* Overlay shell */
+    #ui-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    }
+
+    /* Top HUD Bar */
+    #top-hud {
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 16px;
+      background: linear-gradient(180deg, rgba(22, 13, 7, 0.88) 0%, rgba(22, 13, 7, 0.52) 78%, rgba(22, 13, 7, 0) 100%);
+    }
+
+    .hud-group {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: nowrap;
+    }
+
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 4px;
+      background: rgba(35, 21, 11, 0.9);
+      border: 1px solid rgba(217, 169, 89, 0.45);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .hud-pill.turn-sente {
+      border-color: var(--gold-bright);
+      color: var(--washi);
+    }
+
+    .hud-pill.turn-gote {
+      border-color: #a17c52;
+      color: #e5cfa8;
+    }
+
+    .hud-pill.check-alert {
+      background: rgba(165, 24, 24, 0.94);
+      border-color: #fca5a5;
+      color: #fff;
+      animation: pulseCheck 0.9s infinite alternate;
+    }
+
+    @keyframes pulseCheck {
+      from { transform: scale(1); }
+      to { transform: scale(1.06); }
+    }
+
+    .kifu-badge {
+      font-family: var(--font-jp);
+      color: var(--gold-bright);
+      font-size: 14px;
+    }
+
+    /* Traditional wood/lacquer buttons */
+    .wa-btn {
+      pointer-events: auto;
+      appearance: none;
+      font-family: var(--font-jp);
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.05em;
+      color: var(--washi);
+      background: linear-gradient(180deg, #4b2f19 0%, #2f1b0d 100%);
+      border: 1px solid var(--wood-border);
+      border-radius: 4px;
+      padding: 7px 14px;
+      min-height: 36px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 232, 188, 0.2);
+      transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .wa-btn:hover:not(:disabled) {
+      background: linear-gradient(180deg, #5e3b20 0%, #3d2412 100%);
+      border-color: var(--gold-bright);
+    }
+
+    .wa-btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .wa-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .wa-btn.primary {
+      background: linear-gradient(180deg, #b8332a 0%, #861e18 100%);
+      border-color: #e8a598;
+      color: #fff8ee;
+    }
+
+    .wa-btn.primary:hover:not(:disabled) {
+      background: linear-gradient(180deg, #cc3c32 0%, #9b241d 100%);
+    }
+
+    .wa-btn.advice-active {
+      background: linear-gradient(180deg, #1d64c8 0%, #12438f 100%);
+      border-color: #93c5fd;
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(37, 118, 235, 0.55);
+    }
+
+    .wa-btn.auto-active {
+      background: linear-gradient(180deg, #1f7a4c 0%, #135232 100%);
+      border-color: #86efac;
+      color: #f0fdf4;
+      box-shadow: 0 0 12px rgba(34, 197, 94, 0.45);
+    }
+
+    .hud-pill.mode-strategy {
+      background: rgba(20, 42, 78, 0.92);
+      border-color: #7dd3fc;
+      color: #e0f2fe;
+    }
+
+    .hud-pill.thinking-pulse {
+      border-color: #60a5fa;
+      color: #dbeafe;
+      animation: pulseThink 0.85s infinite alternate;
+    }
+
+    @keyframes pulseThink {
+      from { box-shadow: 0 0 4px rgba(59, 130, 246, 0.35); }
+      to { box-shadow: 0 0 14px rgba(96, 165, 250, 0.8); }
+    }
+
+    .blue-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: 2.2px solid #60a5fa;
+      background: rgba(59, 130, 246, 0.35);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    /* Bottom Action Bar (Playing) */
+    #play-bar, #replay-bar {
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 8px 14px 12px;
+      background: linear-gradient(0deg, rgba(20, 11, 5, 0.92) 0%, rgba(20, 11, 5, 0.56) 75%, rgba(20, 11, 5, 0) 100%);
+    }
+
+    #replay-bar {
+      flex-wrap: wrap;
+      gap: 8px 12px;
+    }
+
+    .slider-wrap {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(35, 21, 11, 0.92);
+      border: 1px solid rgba(217, 169, 89, 0.45);
+      border-radius: 6px;
+      padding: 6px 14px;
+      min-width: min(420px, 60vw);
+    }
+
+    #replay-slider {
+      flex: 1;
+      accent-color: var(--gold);
+      cursor: pointer;
+      height: 6px;
+    }
+
+    .replay-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--gold-bright);
+      min-width: 108px;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    /* Title Screen Overlay */
+    #title-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, rgba(24, 14, 7, 0.52) 0%, rgba(12, 7, 3, 0.82) 100%);
+      z-index: 30;
+      padding: 16px;
+    }
+
+    .title-panel {
+      position: relative;
+      width: min(460px, 94vw);
+      background: linear-gradient(180deg, rgba(44, 27, 14, 0.96) 0%, rgba(26, 15, 8, 0.98) 100%);
+      border: 2px solid var(--gold);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.72), inset 0 0 0 4px rgba(217, 169, 89, 0.16);
+      border-radius: 6px;
+      padding: 26px 26px 24px;
+      text-align: center;
+    }
+
+    .title-header {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+
+    .title-main {
+      margin: 0;
+      font-size: clamp(26px, 5vw, 38px);
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--washi);
+      text-shadow: 0 3px 10px rgba(0, 0, 0, 0.7);
+    }
+
+    .hanko-seal {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border: 2px solid #c9332b;
+      color: #e04138;
+      font-size: 16px;
+      font-weight: 700;
+      border-radius: 3px;
+      background: rgba(185, 43, 39, 0.12);
+      flex-shrink: 0;
+    }
+
+    .title-sub {
+      margin: 0 0 18px;
+      font-size: 13px;
+      letter-spacing: 0.12em;
+      color: var(--gold-bright);
+    }
+
+    .diff-label {
+      font-size: 13px;
+      color: var(--washi-muted);
+      margin-bottom: 8px;
+      letter-spacing: 0.08em;
+    }
+
+    .diff-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .diff-btn {
+      appearance: none;
+      font-family: var(--font-jp);
+      padding: 10px 6px;
+      border-radius: 5px;
+      border: 1.5px solid rgba(217, 169, 89, 0.4);
+      background: rgba(30, 18, 9, 0.85);
+      color: var(--washi-muted);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      transition: all 0.14s ease;
+    }
+
+    .diff-btn .diff-name {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--washi);
+    }
+
+    .diff-btn .diff-desc {
+      font-size: 11px;
+      color: var(--washi-muted);
+    }
+
+    .diff-btn.selected {
+      background: linear-gradient(180deg, rgba(184, 126, 46, 0.35) 0%, rgba(120, 74, 22, 0.45) 100%);
+      border-color: var(--gold-bright);
+      box-shadow: 0 0 12px rgba(217, 169, 89, 0.32);
+    }
+
+    .diff-btn.selected .diff-name {
+      color: var(--gold-bright);
+    }
+
+    .strategy-btn {
+      width: 100%;
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      border-color: rgba(125, 211, 252, 0.45);
+      background: linear-gradient(180deg, rgba(22, 42, 74, 0.82) 0%, rgba(15, 29, 52, 0.9) 100%);
+    }
+
+    .strategy-btn .strategy-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .strategy-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 3px;
+      background: rgba(59, 130, 246, 0.35);
+      border: 1px solid rgba(147, 197, 253, 0.65);
+      color: #dbeafe;
+    }
+
+    .strategy-btn.selected {
+      background: linear-gradient(180deg, rgba(30, 80, 155, 0.58) 0%, rgba(18, 48, 98, 0.72) 100%);
+      border-color: #93c5fd;
+      box-shadow: 0 0 14px rgba(59, 130, 246, 0.42);
+    }
+
+    .strategy-btn.selected .diff-name {
+      color: #bfdbfe;
+    }
+
+    .side-row {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .side-btn {
+      padding: 8px 10px;
+      flex-direction: row;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .side-mark {
+      font-size: 16px;
+      line-height: 1;
+      color: var(--gold-bright);
+    }
+
+    .start-cta {
+      width: 100%;
+      padding: 13px 20px;
+      font-size: 18px;
+      letter-spacing: 0.16em;
+      margin-bottom: 12px;
+    }
+
+    .record-line {
+      font-size: 12px;
+      color: var(--washi-muted);
+      letter-spacing: 0.05em;
+    }
+
+    /* Right-side Advice Panel (positioned over layout.advicePanel) */
+    #advice-panel {
+      position: fixed;
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(180deg, rgba(36, 22, 12, 0.94) 0%, rgba(22, 13, 7, 0.96) 100%);
+      border: 1.8px solid rgba(217, 169, 89, 0.65);
+      border-radius: 5px;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 232, 188, 0.16);
+      overflow: hidden;
+      z-index: 12;
+    }
+
+    #advice-panel.mode-strategy {
+      background: linear-gradient(180deg, rgba(20, 35, 62, 0.94) 0%, rgba(13, 22, 40, 0.96) 100%);
+      border-color: rgba(125, 211, 252, 0.72);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(191, 219, 254, 0.18);
+    }
+
+    .advice-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 10px;
+      background: rgba(12, 7, 3, 0.55);
+      border-bottom: 1px solid rgba(217, 169, 89, 0.28);
+      flex-shrink: 0;
+    }
+
+    #advice-panel.mode-strategy .advice-header {
+      background: rgba(10, 18, 36, 0.65);
+      border-bottom-color: rgba(147, 197, 253, 0.28);
+    }
+
+    .advice-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--gold-bright);
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+    }
+
+    #advice-panel.mode-strategy .advice-title {
+      color: #bfdbfe;
+    }
+
+    .advice-status {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 3px;
+      background: rgba(217, 169, 89, 0.18);
+      border: 1px solid rgba(217, 169, 89, 0.4);
+      color: var(--washi);
+      white-space: nowrap;
+    }
+
+    .advice-status.active {
+      background: rgba(29, 100, 200, 0.35);
+      border-color: rgba(147, 197, 253, 0.7);
+      color: #dbeafe;
+    }
+
+    .advice-status.thinking {
+      background: rgba(37, 99, 235, 0.45);
+      border-color: #93c5fd;
+      color: #eff6ff;
+      animation: pulseThink 0.85s infinite alternate;
+    }
+
+    .advice-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 11px;
+      overflow-y: auto;
+      min-height: 0;
+    }
+
+    #advice-content {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .advice-move-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .advice-move-main {
+      font-size: 17px;
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: 0.04em;
+    }
+
+    .advice-eval {
+      font-size: 12px;
+      font-weight: 700;
+      color: #fcd34d;
+      white-space: nowrap;
+    }
+
+    .advice-reason-box {
+      background: rgba(0, 0, 0, 0.28);
+      border-left: 3px solid #60a5fa;
+      border-radius: 0 4px 4px 0;
+      padding: 6px 8px;
+    }
+
+    .advice-reason-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #93c5fd;
+      letter-spacing: 0.06em;
+      margin-bottom: 2px;
+    }
+
+    .advice-reason-text {
+      font-family: var(--font-ui);
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--washi);
+      white-space: normal;
+      overflow-wrap: break-word;
+    }
+
+    .advice-alt {
+      font-family: var(--font-ui);
+      font-size: 11px;
+      line-height: 1.35;
+      color: var(--washi-muted);
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      padding-top: 5px;
+    }
+
+    .advice-empty {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 8px;
+      font-family: var(--font-ui);
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--washi-muted);
+      padding: 4px 2px;
+    }
+
+    .advice-quick-btn {
+      padding: 5px 12px;
+      font-size: 12px;
+      min-height: 30px;
+    }
+
+    /* Promotion & Result Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(12, 7, 3, 0.62);
+      z-index: 40;
+      padding: 16px;
+    }
+
+    .modal-card {
+      background: linear-gradient(180deg, #352011 0%, #211309 100%);
+      border: 2px solid var(--gold);
+      border-radius: 6px;
+      padding: 20px 24px;
+      text-align: center;
+      min-width: min(320px, 90vw);
+      max-width: 420px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.72);
+    }
+
+    .modal-title {
+      margin: 0 0 8px;
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--gold-bright);
+      letter-spacing: 0.08em;
+    }
+
+    .modal-desc {
+      margin: 0 0 16px;
+      font-size: 14px;
+      color: var(--washi-muted);
+    }
+
+    .promote-choices {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .promote-btn {
+      flex-direction: column;
+      padding: 12px 10px;
+      gap: 4px;
+    }
+
+    .promote-kanji {
+      font-size: 28px;
+      line-height: 1.1;
+    }
+
+    .promote-kanji.red {
+      color: #f87171;
+    }
+
+    .result-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Compact phone landscape adjustments (844x390 etc.) */
+    @media (max-height: 460px), (max-width: 680px) {
+      #top-hud {
+        padding: 4px 10px;
+      }
+      .hud-pill {
+        padding: 3px 8px;
+        font-size: 12px;
+      }
+      .wa-btn {
+        padding: 5px 10px;
+        font-size: 12px;
+        min-height: 32px;
+      }
+      #play-bar, #replay-bar {
+        padding: 4px 10px 6px;
+        gap: 6px;
+      }
+      .title-panel {
+        padding: 10px 16px 10px;
+      }
+      .title-main {
+        font-size: 22px;
+      }
+      .title-sub {
+        margin-bottom: 6px;
+        font-size: 11px;
+      }
+      .diff-label {
+        font-size: 11px;
+        margin-bottom: 4px;
+      }
+      .diff-row {
+        margin-bottom: 6px;
+        gap: 6px;
+      }
+      .strategy-btn {
+        padding: 5px 10px;
+        margin-bottom: 6px;
+      }
+      .side-row {
+        margin-bottom: 8px;
+        gap: 6px;
+      }
+      .side-btn {
+        padding: 5px 8px;
+      }
+      .diff-btn {
+        padding: 5px 4px;
+      }
+      .diff-btn .diff-name {
+        font-size: 13px;
+      }
+      .diff-btn .diff-desc {
+        font-size: 10px;
+      }
+      .start-cta {
+        padding: 8px 14px;
+        font-size: 15px;
+        margin-bottom: 4px;
+      }
+      .slider-wrap {
+        min-width: min(300px, 50vw);
+        padding: 4px 10px;
+      }
+      .advice-header {
+        padding: 4px 7px;
+      }
+      .advice-title {
+        font-size: 11px;
+      }
+      .advice-status {
+        font-size: 10px;
+        padding: 1px 5px;
+      }
+      .advice-body {
+        padding: 5px 7px;
+        gap: 4px;
+      }
+      .advice-move-main {
+        font-size: 14px;
+      }
+      .advice-eval {
+        font-size: 11px;
+      }
+      .advice-reason-box {
+        padding: 4px 6px;
+      }
+      .advice-reason-label {
+        font-size: 9.5px;
+      }
+      .advice-reason-text {
+        font-size: 11px;
+        line-height: 1.35;
+      }
+      .advice-alt {
+        display: none;
+      }
+      .advice-empty {
+        font-size: 11px;
+        gap: 5px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="ui-layer">
+    <!-- Top Status HUD -->
+    <div id="top-hud" class="hidden">
+      <div class="hud-group">
+        <div id="turn-pill" class="hud-pill turn-sente">先手（あなた）の番</div>
+        <div id="move-pill" class="hud-pill">
+          <span id="move-count-text">0手目</span>
+          <span id="last-kifu-text" class="kifu-badge"></span>
+        </div>
+        <div id="check-pill" class="hud-pill check-alert hidden">王手！</div>
+      </div>
+      <div class="hud-group">
+        <div id="diff-pill" class="hud-pill">ノーマル</div>
+        <button id="btn-mute" class="wa-btn" type="button" title="音声切替">音 ON</button>
+        <button id="btn-top-title" class="wa-btn" type="button">タイトル</button>
+      </div>
+    </div>
+
+    <!-- Right-side Advice Panel (dynamically aligned above right-hand komadai) -->
+    <aside id="advice-panel" class="hidden" aria-label="アドバイス欄">
+      <div class="advice-header">
+        <span id="advice-panel-title" class="advice-title"><span class="blue-dot"></span>アドバイス欄</span>
+        <span id="advice-panel-status" class="advice-status">OFF</span>
+      </div>
+      <div id="advice-panel-body" class="advice-body">
+        <div id="advice-content" class="hidden">
+          <div class="advice-move-row">
+            <span id="advice-move-text" class="advice-move-main">推奨 ▲７六歩</span>
+            <span id="advice-eval-text" class="advice-eval">互角 (+0)</span>
+          </div>
+          <div class="advice-reason-box">
+            <div class="advice-reason-label">おすすめの理由</div>
+            <div id="advice-reason-text" class="advice-reason-text">角道を開けて攻めと守りの幅を広げます</div>
+          </div>
+          <div id="advice-alt-text" class="advice-alt hidden"></div>
+        </div>
+        <div id="advice-empty" class="advice-empty">
+          <span id="advice-empty-text">「アドバイス」を押すとおすすめの手と理由を表示します</span>
+          <button id="btn-advice-panel-toggle" class="wa-btn advice-quick-btn" type="button">アドバイスを表示</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Bottom Action Bar (During Match) -->
+    <div id="play-bar" class="hidden">
+      <button id="btn-undo" class="wa-btn" type="button" title="一手戻す (Z)">↩ 戻る</button>
+      <button id="btn-redo" class="wa-btn" type="button" title="一手進む (Y)">↪ 進む</button>
+      <button id="btn-advice" class="wa-btn" type="button" title="アドバイス表示切替 (H)">
+        <span class="blue-dot"></span>アドバイス
+      </button>
+      <button id="btn-auto-move" class="wa-btn hidden" type="button">オート移動 OFF</button>
+      <button id="btn-resign" class="wa-btn" type="button">投了</button>
+    </div>
+
+    <!-- Bottom Study / Auto-Replay Bar (Post-Game) -->
+    <div id="replay-bar" class="hidden">
+      <button id="btn-replay-prev" class="wa-btn" type="button">◀ 一手戻す</button>
+      <button id="btn-replay-auto" class="wa-btn primary" type="button">▶ オート再生</button>
+      <button id="btn-replay-next" class="wa-btn" type="button">一手進む ▶</button>
+      <button id="btn-replay-speed" class="wa-btn" type="button">速度 1x</button>
+      <div class="slider-wrap">
+        <input id="replay-slider" type="range" min="0" max="0" value="0" aria-label="対局振り返りスライダー">
+        <span id="replay-status" class="replay-label">0 / 0手</span>
+      </div>
+      <button id="btn-replay-title" class="wa-btn" type="button">タイトルへ</button>
+    </div>
+  </div>
+
+  <!-- Title Screen Overlay -->
+  <div id="title-overlay">
+    <div class="title-panel">
+      <div class="title-header">
+        <h1 class="title-main">匠の将棋対局</h1>
+        <span class="hanko-seal">匠</span>
+      </div>
+      <p class="title-sub">本格公式ルール・CPU対戦＆攻略支援将棋</p>
+      <div class="diff-label">モード・難易度を選択</div>
+      <div class="diff-row">
+        <button class="diff-btn" data-diff="easy" type="button">
+          <span class="diff-name">イージー</span>
+          <span class="diff-desc">初級・入門向け</span>
+        </button>
+        <button class="diff-btn selected" data-diff="normal" type="button">
+          <span class="diff-name">ノーマル</span>
+          <span class="diff-desc">中級・標準対局</span>
+        </button>
+        <button class="diff-btn" data-diff="hard" type="button">
+          <span class="diff-name">ハード</span>
+          <span class="diff-desc">上級・本格思考</span>
+        </button>
+      </div>
+      <button id="btn-mode-strategy" class="diff-btn strategy-btn" data-mode="strategy" type="button">
+        <span class="strategy-left">
+          <span class="diff-name">攻略モード</span>
+          <span class="strategy-badge">深読み解析</span>
+        </span>
+        <span class="diff-desc">相手も手動操作・最善手支援＆オート移動</span>
+      </button>
+      <div class="diff-label">先攻・後攻を選択</div>
+      <div class="side-row">
+        <button class="diff-btn side-btn selected" data-side="sente" type="button">
+          <span class="side-mark">▲</span>
+          <span>
+            <span class="diff-name">先攻（先手）</span>
+            <span class="diff-desc">先に指す</span>
+          </span>
+        </button>
+        <button class="diff-btn side-btn" data-side="gote" type="button">
+          <span class="side-mark">△</span>
+          <span>
+            <span class="diff-name">後攻（後手）</span>
+            <span class="diff-desc">後から指す</span>
+          </span>
+        </button>
+      </div>
+      <button id="btn-start" class="wa-btn primary start-cta" type="button" aria-label="対局開始 Start">対局開始</button>
+      <div id="record-line" class="record-line">通算成績：0勝 0敗</div>
+    </div>
+  </div>
+
+  <!-- Promotion Prompt Modal -->
+  <div id="promote-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 class="modal-title">成りますか？</h2>
+      <p id="promote-desc" class="modal-desc">駒を裏返して強化できます</p>
+      <div class="promote-choices">
+        <button id="btn-promote-yes" class="wa-btn primary promote-btn" type="button">
+          <span id="promote-yes-kanji" class="promote-kanji red">龍</span>
+          <span>成る</span>
+        </button>
+        <button id="btn-promote-no" class="wa-btn promote-btn" type="button">
+          <span id="promote-no-kanji" class="promote-kanji">飛</span>
+          <span>成らない</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Match Result Modal -->
+  <div id="result-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 id="result-title" class="modal-title">勝利！</h2>
+      <p id="result-desc" class="modal-desc">詰みにより先手の勝ちです</p>
+      <div class="result-actions">
+        <button id="btn-enter-replay" class="wa-btn primary" type="button">振り返り・オート再生</button>
+        <button id="btn-rematch" class="wa-btn" type="button">もう一度対局</button>
+        <button id="btn-result-title" class="wa-btn" type="button">タイトルに戻る</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="dist/bundle.js"></script>
+</body>
+</html>
